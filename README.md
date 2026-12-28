@@ -34,6 +34,8 @@ Game engine for 2D/3D games on C, using GLFW+OpenGL+CGLM stack.
 
 ## Quick start
 
+See [Running the scene examples](docs/Building-examples.md) for the SDL3 and Vulkan build steps.
+
 Attach engine as subdirectory in your `CMakeLists.txt`
 ```cmake
 cmake_minimum_required(VERSION 3.10)

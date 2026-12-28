@@ -411,7 +411,7 @@ static bool isDeviceSuitable(
 
 /* INTERNAL */
 
-static const VkApplicationInfo makeAppInfo(u32 api_version) {
+static VkApplicationInfo makeAppInfo(u32 api_version) {
     return (VkApplicationInfo) {
         .sType = VK_STRUCTURE_TYPE_APPLICATION_INFO,
         .pNext = NULL,
@@ -422,7 +422,7 @@ static const VkApplicationInfo makeAppInfo(u32 api_version) {
         .apiVersion = api_version
     };
 }
-static const VkInstanceCreateInfo makeInstanceInfo(const VkApplicationInfo* info, const char** layers, u32 count) {
+static VkInstanceCreateInfo makeInstanceInfo(const VkApplicationInfo* info, const char** layers, u32 count) {
     return (VkInstanceCreateInfo) {
         .sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO,
         .pNext = NULL,
@@ -434,7 +434,7 @@ static const VkInstanceCreateInfo makeInstanceInfo(const VkApplicationInfo* info
 }
 int initVulkan ( void ) {
     u32 api_version = VK_API_VERSION_1_4;
-    u32 rc = OK;
+    int rc = OK;
     if (vkEnumerateInstanceVersion(&api_version) != VK_SUCCESS) { fprintf(stderr, "Vulkan failed to enum version\n"); rc = FAIL; goto fail; }
     if (api_version < VK_API_VERSION_1_3) { fprintf(stderr, "Vulkan API not supported\n"); rc = FAIL; goto fail; }
     api_version = MIN(api_version, VK_API_VERSION_1_4);

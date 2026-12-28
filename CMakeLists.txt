@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 
 
-project(surv LANGUAGES C VERSION 0.1.0)
+project(surv LANGUAGES C CXX VERSION 0.1.0)
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 
 include(Shaders)
@@ -53,7 +53,7 @@ add_library(survrender src/render/window.c
 
 target_compile_definitions(survrender PRIVATE ENGINE RENDER)
 
-target_link_libraries(survrender PUBLIC SDL3::SDL3 Vulkan::Vulkan GPUOpen::VulkanMemoryAllocator PRIVATE survheaders gl stb::image vma)
+target_link_libraries(survrender PUBLIC SDL3::SDL3 Vulkan::Vulkan GPUOpen::VulkanMemoryAllocator PRIVATE survheaders gl stb::image survvma)
 
 add_library(survcore
     src/core.c
@@ -67,7 +67,7 @@ if (UNIX)
 endif()
 
 if (SURV_ENGINE_FRAMEWORK)
-    target_compile_definitions(survcore PRIVATE ENGINE_FRAMEWORK)
+    target_compile_definitions(survcore PUBLIC ENGINE_FRAMEWORK)
 endif()
 add_library(${PROJECT_NAME} ALIAS survcore)
 
@@ -75,6 +75,9 @@ add_library(${PROJECT_NAME} ALIAS survcore)
 # Examples
 #
 
+if (SURV_BUILD_EXAMPLES AND NOT SURV_ENGINE_FRAMEWORK)
+    message(FATAL_ERROR "Surv scene examples require SURV_ENGINE_FRAMEWORK=ON")
+endif()
 if ( SURV_BUILD_EXAMPLES )
     add_subdirectory(examples)
 endif()

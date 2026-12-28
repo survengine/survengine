@@ -3,12 +3,17 @@
 #include "surv/core.h"
 #include "surv/common.h"
 #include "surv/input.h"
-#include "surv/render/material.h"
+#include "surv/render/render.h"
 
 static void keyhandler(InputEvent event);
 static void mousebtnhandler(InputEvent event);
 
-static void init(Payload* pl) {
+static void render(Payload* pl) {
+    /* Present a cleared frame even though this example has no geometry. */
+    if (survRDrawVertices(pl->rootwin, NULL, 0) != OK) {
+        survSetExitCode(FAIL);
+        survStopPlay();
+    }
 }
 
 static const EventHandler handlers[] = {
@@ -32,7 +37,7 @@ void mousebtnhandler(InputEvent event) {
 }
 
 const Scene scene = {
-	.init = init
+	.render = render
 };
 
 int preinit ( void ) {

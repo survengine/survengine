@@ -15,7 +15,6 @@
 #include "render/material.h"
 #include "render/window.h"
 #include "input.h"
-#include "default_shaders.h"
 
 #define MAX_DELTA_TIME 0.1
 
@@ -34,28 +33,33 @@ void survSetApplicationVersion(unsigned int major, unsigned int minor, unsigned 
 unsigned int survGetApplicationVersion( void ) {
     return appversion;
 }
-#ifndef ENGINE_FRAMEWORK
-int survInitWindower() {
+#ifdef ENGINE_FRAMEWORK
+#define CORE_LIFECYCLE static
+#else
+#define CORE_LIFECYCLE
+#endif
+
+CORE_LIFECYCLE int survInitWindower(void) {
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         fprintf( stderr, "Failed to init SDL\n");
         return FAIL;
     }
     return OK;
 }
-int survRenderInit() {
+CORE_LIFECYCLE int survRenderInit(void) {
     if (initVulkan ( ) == FAIL) {
         fprintf( stderr, "Failed to init Vulkan\n");
         return FAIL;
     }
     return OK;
 }
-void survDestroyWindower() {
+CORE_LIFECYCLE void survDestroyWindower(void) {
     SDL_Quit();
 }
-void survRenderDestroy() {
+CORE_LIFECYCLE void survRenderDestroy(void) {
     destroyVulkan ( );
 }
-#endif /* !ENGINE_FRAMEWORK */
+
 #ifdef ENGINE_FRAMEWORK
 static struct {
     int status;
@@ -99,6 +103,7 @@ static void pollEvents ( void ) {
             e.mm.yrel = event.motion.yrel;
             h = getEventHandler(INPUT_EVENT_MOUSE_MOTION);
             if (h != NULL) h ((InputEvent) {.type = INPUT_EVENT_MOUSE_MOTION, .event = e});
+            break;
         case SDL_EVENT_MOUSE_BUTTON_DOWN:
         case SDL_EVENT_MOUSE_BUTTON_UP:
             e.mb.action = event.type - SDL_EVENT_MOUSE_BUTTON_DOWN + SURV_ACTION_PRESS;
@@ -137,21 +142,23 @@ static void applyScene ( void ) {
     if ( state.nextScene->init ) state.nextScene->init ( &state.payload );
 }
 
-int main ( int argc, const char* argv[] ) {
-    survInitWindower();
-    state.status = preinit ( );
-    stbi_set_flip_vertically_on_load(true);
-    if ( survRSpawnWindow ( &state.payload.rootwin, state.title, DEFAULT_WIDTH, DEFAULT_HEIGHT, 0, 0 ) != OK ) {
-		return FAIL;
-	}
-    if (state.status != 0) {
-        state.playing = 0;
-    }
+int main(void) {
+    if (survInitWindower() != OK) return FAIL;
+    int render_ready = 0;
+    state.status = preinit();
+    if (state.status != OK) goto shutdown;
 
-	survRSetupMaterialShader(state.payload.rootwin, state.payload.rootwin->default_material, 2,
-		(Shader) { SURV_SHADER_STAGE_VERTEX_BIT, "main", (File) {default_vertex, default_vertex_size}},
-		(Shader) { SURV_SHADER_STAGE_FRAGMENT_BIT, "main", (File) {default_fragment, default_fragment_size}}
-	);
+    stbi_set_flip_vertically_on_load(true);
+    if (survRenderInit() != OK) {
+        state.status = FAIL;
+        goto shutdown;
+    }
+    render_ready = 1;
+    if (survRSpawnWindow(&state.payload.rootwin, state.title,
+                         DEFAULT_WIDTH, DEFAULT_HEIGHT, 0, 0) != OK) {
+        state.status = FAIL;
+        goto shutdown;
+    }
 
     u64 last_time = SDL_GetPerformanceCounter ( );
     const double perf_freq = (double)SDL_GetPerformanceFrequency ( );
@@ -171,10 +178,11 @@ int main ( int argc, const char* argv[] ) {
             state.nextScene = NULL;
         }
         
+        if (!state.playing) break;
         if ( state.supdate ) state.supdate ( &state.payload );
         
-        // survWindowClear( state.payload.rootwin );
-	    survRSetCurrentMaterial(state.payload.rootwin, state.payload.rootwin->default_material);
+        if (!state.playing) break;
+        survRWindowResetCurrentMaterial(state.payload.rootwin);
         if ( state.srender ) state.srender ( &state.payload );
         
         pollEvents ( );
@@ -182,13 +190,11 @@ int main ( int argc, const char* argv[] ) {
     
     vkDeviceWaitIdle(getRenderEngine()->device);
     if ( state.sterm ) state.sterm ( &state.payload );
-    survRDestroyMaterial(state.payload.rootwin->default_material);
-    state.payload.rootwin->default_material = NULL;
-    postterminate ( );
-    survRDestroyWindow( state.payload.rootwin );
-    survRenderDestroy();
+shutdown:
+    postterminate();
+    if (state.payload.rootwin) survRDestroyWindow(state.payload.rootwin);
+    if (render_ready) survRenderDestroy();
     survDestroyWindower();
     return state.status;
 }
 #endif /* ENGINE_FRAMEWORK */
-

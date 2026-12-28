@@ -1,259 +1,186 @@
-#include <stddef.h>
 #include <stdio.h>
 
 #include "surv/core.h"
-#include "surv/render/shader.h"
-#include "surv/render/renderobject.h"
-#include "surv/render/ssbo.h"
+#include "surv/render/material.h"
+#include "surv/render/render.h"
+#include "ecsusage_shaders.h"
 
-#include "cglm/struct.h"
-
-#include "freeecs/ref.h"
 #include "freeecs/component.h"
 #include "freeecs/entitystore.h"
 #include "freeecs/system.h"
 
-/* PLAYGROUND */
-#define OFFSET_X -2.0f
-#define OFFSET_Y -2.0f
-
-#define WIDTH 4
-#define HEIGHT 4
-
-enum Stage {
-	STAGE_RENDER
+enum {
+	WIDTH = 4,
+	HEIGHT = 4,
+	VERTICES_PER_PANEL = 6,
+	VERTEX_COUNT = WIDTH * HEIGHT * VERTICES_PER_PANEL,
+	STAGE_BUILD_GRID = 0
 };
 
 typedef struct {
-	ref_t entstore;
-	vec3s campos;
-	ssbo_t panel;
-	renderobject_t object;
-	shaderprogram_t program;
-} State;
-
-State state;
-
-typedef struct {
-	vec2s position;
-	vec2s uv;
+	float x, y;
 } Vertex;
 
-enum ModelType {
-	PANEL_MODEL = 1,
+struct Panel {
+	float size;
 };
 
-union PanelData {
-	struct {
-		unsigned int x:2;
-		unsigned int y:2;
-		unsigned int z:2;
-	};
-	int raw;
-};
-
-typedef struct {
-	int panel_count;
-	union PanelData* panels;
-	const char* vshader_path;
-	const char* fshader_path;
-	enum DrawMode mode;
-	int vertex_count;
-	const Vertex* vertices;
-	unsigned int attrib_count;
-	vertexattrib_t* attribs;
-} Model;
-
-
-const Vertex panel[4] = {
-	/* POSITION	*/
-	{ {0.0f, 0.0f} },
-	{ {1.0f, 0.0f} },
-	{ {0.0f, 1.0f} },
-	{ {1.0f, 1.0f} },
-};
-Model model = {
-	WIDTH * HEIGHT,
-	NULL,
-	"plane.vertex.glsl",
-	"plane.fragment.glsl",
-	SURV_DRAW_TRIANGLE_STRIP,
-	4, panel,
-	1, (vertexattrib_t[]) {
-		{ 0, 2, SURV_TYPE_FLOAT, false, offsetof ( Vertex, position )},
-	}
-};
-
-struct EntityModel {
-	enum ModelType type;
-	int idx;
-	window_t window;
-};
-
-struct Vector {
+struct Position {
 	int x, y;
 };
 
-static void entityModelCreate ( void* mem, void* pl ) {
-	if ( !mem ) return;
-	struct EntityModel* obj = mem;
-	struct EntityModel* objpl = pl;
-	if ( pl ) {
-		obj->type = objpl->type;
-		obj->idx = objpl->idx;
-		obj->window = objpl->window;
-	} else {
-		obj->type = 0;
-		obj->idx = 0;
-		obj->window = 0;
-	}
+typedef struct {
+	ref_t store;
+	Vertex vertices[VERTEX_COUNT];
+	u32 vertex_count;
+	SurvVertexBuffer* buffer;
+	SurvMaterial* material;
+	bool ready;
+} State;
+
+static State state;
+
+static void panelCreate ( void* mem, const void* payload ) {
+	*(struct Panel*)mem = *(const struct Panel*)payload;
 }
-static void vectorCreate ( void* mem, void* pl) {
-	if ( !mem ) return;
-	struct Vector* posmem = mem;
-	struct Vector* pospl = pl;
-	if (pl) {
-		posmem->x = pospl->x;
-		posmem->y = pospl->y;
-	} else { 
-		posmem->x = 0;
-		posmem->y = 0;
-	}
+
+static void positionCreate ( void* mem, const void* payload ) {
+	*(struct Position*)mem = *(const struct Position*)payload;
 }
-struct ComponentMeta entityModelMeta = {
-	.create = entityModelCreate,
-	.size = sizeof ( struct EntityModel )
-};
 
-struct ComponentMeta vectorMeta = {
-	.create = vectorCreate,
-	.size = sizeof ( struct Vector )
-};
+static void buildPanel ( ref_t entity, void** components, void* payload ) {
+	(void)entity;
+	State* st = payload;
+	const struct Panel* panel = components[0];
+	const struct Position* pos = components[1];
 
-static component_t entity_model_comp;
-static component_t position_comp;
+	/* Center the grid in clip space and keep the cells square at the default aspect. */
+	const float step_y = 2.0f / (HEIGHT + 1);
+	const float step_x = step_y * DEFAULT_HEIGHT / DEFAULT_WIDTH;
+	float x = (pos->x + 0.5f - WIDTH * 0.5f) * step_x;
+	float y = (pos->y + 0.5f - HEIGHT * 0.5f) * step_y;
+	float dx = panel->size * step_x * 0.5f;
+	float dy = panel->size * step_y * 0.5f;
 
-static ref_t spawnPanel ( window_t window, ref_t store, int x, int y, int idx ) {
-	ref_t entity = spawnEntity ( store );
-	renderobject_t robj = 0;
-	shader_t vs, fs;
-	vs = survReadShader ( window, model.vshader_path, SHADER_TYPE_VERTEX);
-	fs = survReadShader ( window, model.fshader_path, SHADER_TYPE_FRAGMENT);
-	shaderprogram_t program = survCreateProgramFrom( window, 2, vs, fs );
-	
-	survDestroyShader ( window, vs );
-	survDestroyShader ( window, fs );
+	Vertex* v = &st->vertices[st->vertex_count];
+	v[0] = (Vertex) { x - dx, y - dy };
+	v[1] = (Vertex) { x + dx, y - dy };
+	v[2] = (Vertex) { x + dx, y + dy };
+	v[3] = v[0];
+	v[4] = v[2];
+	v[5] = (Vertex) { x - dx, y + dy };
+	st->vertex_count += VERTICES_PER_PANEL;
+}
 
-	survSpawnRenderObject(&robj, window);
-	survRenderObjectSetData ( 
-		window,
-		robj,
-		model.vertices,
-		sizeof(Vertex),
-		model.vertex_count,
-		NULL,
-		0,
-		model.attribs,
-		model.attrib_count,
-		model.mode,
-		SURV_USAGE_STATIC_DRAW
-	);
-	const struct EntityModel model = {
-		.type = PANEL_MODEL,
-		.window = window,
-		.idx = idx,
+static int buildGrid ( State* st ) {
+	component_t panel = componentRegister ( &(struct ComponentMeta) {
+		.size = sizeof(struct Panel), .create = panelCreate
+	} );
+	component_t position = componentRegister ( &(struct ComponentMeta) {
+		.size = sizeof(struct Position), .create = positionCreate
+	} );
+	if ( panel == NULL_COMPONENT || position == NULL_COMPONENT ) return FAIL;
+
+	component_t components[] = { panel, position };
+	st->store = storeInit ( (struct StoreConfiguration) {
+		.component_count = 2,
+		.components = components,
+		.entity_capacity = WIDTH * HEIGHT
+	} );
+	if ( REF_IS_NULL(st->store) ) return FAIL;
+
+	for ( int y = 0; y < HEIGHT; ++y ) {
+		for ( int x = 0; x < WIDTH; ++x ) {
+			ref_t entity = spawnEntity ( st->store );
+			if ( REF_IS_NULL(entity) ) return FAIL;
+			if ( entityAddComponent(entity, panel, &(struct Panel){ 0.9f }).component == NULL_COMPONENT ||
+			     entityAddComponent(entity, position, &(struct Position){ x, y }).component == NULL_COMPONENT ) {
+				return FAIL;
+			}
+		}
+	}
+
+	if ( systemRegister ( (struct System) {
+		.stageidx = STAGE_BUILD_GRID,
+		.count = 2,
+		.req = components,
+		.fn = buildPanel
+	}, st ) != 0 ) return FAIL;
+
+	/* The grid is static, so expand all entities into one triangle list once. */
+	st->vertex_count = 0;
+	systemsUpdate ( STAGE_BUILD_GRID, st->store.store );
+	return st->vertex_count == VERTEX_COUNT ? OK : FAIL;
+}
+
+static int setupRenderer ( Window* window, State* st ) {
+	SurvVertexAttribute attr = { 0, 0, SURV_VERTEX_VEC2, 0 };
+	SurvVertexBinding binding = { 0, sizeof(Vertex), SURV_INPUT_RATE_VERTEX };
+	Shader shaders[] = {
+		{ SURV_SHADER_STAGE_VERTEX_BIT, "main", { plane_vertex, plane_vertex_size } },
+		{ SURV_SHADER_STAGE_FRAGMENT_BIT, "main", { plane_fragment, plane_fragment_size } }
 	};
-	state.object = robj;
-	state.program = program;
-	const struct Vector pos = {x, y};
 
-	entityAddComponent ( entity, entity_model_comp, &model );
-	entityAddComponent ( entity, position_comp, &pos );
-	return entity;
+	if ( survRSetVertexAttributes(&attr, 1) != OK ||
+	     survRSetVertexBindings(&binding, 1) != OK ) return FAIL;
+
+	st->material = survRCreateMaterial ( );
+	if ( !st->material || survRSetupMaterialShaderv(window, st->material, 2, shaders) != OK ) {
+		return FAIL;
+	}
+
+	if ( survRBufferCreate(&st->buffer, sizeof(st->vertices),
+	                       SURV_BUFFER_USAGE_VERTEX | SURV_BUFFER_USAGE_WRITE) != OK ) return FAIL;
+	return survRBufferWrite ( st->buffer, st->vertices, 0, sizeof(st->vertices) );
 }
 
-static void renderSystem ( ref_t entity, void** components, void* payload ) {
-	State* state = payload;
-	
-	struct EntityModel* type = components[0];
-	struct Vector* position = components[1];
-
-	model.panels[type->idx].x = position->x;
-	model.panels[type->idx].y = position->y;
-	model.panels[type->idx].z = type->idx / 3;
+static void stopWithError ( const char* message ) {
+	fprintf ( stderr, "ecsusage: %s\n", message );
+	survSetExitCode ( FAIL );
+	survStopPlay ( );
 }
 
 static void onInit ( Payload* pl ) {
 	State* st = pl->ptr;
-	model.panels = calloc ( WIDTH * HEIGHT, sizeof ( union PanelData ));
-		
-	st->campos = (vec3s){{ 0.0f, 0.0f, 8.0f }};
-	entity_model_comp = componentRegister ( &entityModelMeta );
-	position_comp = componentRegister ( &vectorMeta );
-
-	survSpawnSSBO ( &st->panel, pl->rootwin );
-	
-	survSSBOSetData ( pl->rootwin, st->panel, sizeof ( union PanelData ) * WIDTH * HEIGHT, model.panels, SURV_USAGE_STATIC_DRAW);
-
-	st->entstore = storeInit ( (struct StoreConfiguration) {
-		.component_count = 2,
-		.components = (component_t[]) { entity_model_comp, position_comp },
-		.entity_capacity = 512
-	} );
-
-
-	
-	for (char i = 0; i < WIDTH * HEIGHT; i++) {
-		spawnPanel ( pl->rootwin, st->entstore, (i) & 0b11, (i >> 2) & 0b11, i);
+	if ( buildGrid(st) != OK ) {
+		stopWithError ( "Failed to build the ECS grid" );
+		return;
 	}
-
-	systemRegister ( (struct System) {
-		.stageidx = STAGE_RENDER,
-		.count = 2,
-		.req = (component_t[]) { entity_model_comp, position_comp },
-		.fn = renderSystem
-	}, st );
+	if ( setupRenderer(pl->rootwin, st) != OK ) {
+		stopWithError ( "Failed to initialize the grid renderer" );
+		return;
+	}
+	st->ready = true;
 }
 
 static void onRender ( Payload* pl ) {
 	State* st = pl->ptr;
+	if ( !st->ready ) return;
 
-	mat4s m = glms_mat4_identity ( );
-	m = glms_translate ( m, (vec3s) { OFFSET_X, OFFSET_Y, 0.0f } );
-	mat4s view = glms_lookat (
-		st->campos,
-		(vec3s){{ 0.0f, 0.0f, 0.0f }},
-		(vec3s){{ 0.0f, 1.0f, 0.0f }}
-	);
-	mat4s proj = glms_perspective ( glm_rad ( 60.0f ), (float)DEFAULT_WIDTH / (float)DEFAULT_HEIGHT, 0.1f, 100.0f );
-	
-
-	survSpSetMat4 ( pl->rootwin, st->program, "u_Model", (const float*)m.raw );
-	survSpSetMat4 ( pl->rootwin, st->program, "u_View", (const float*)view.raw );
-	survSpSetMat4 ( pl->rootwin, st->program, "u_Projection", (const float*)proj.raw );
-
-	systemsUpdate ( STAGE_RENDER, st->entstore.store );
-	survSSBOSetSubData ( pl->rootwin, st->panel, 0, sizeof ( union PanelData ) * WIDTH * HEIGHT, model.panels);
-	survSSBOBind ( pl->rootwin, st->panel, 0 );
-
-	survRenderObjectDrawInstanced ( pl->rootwin, st->object, st->program, WIDTH * HEIGHT );
+	if ( survRSetCurrentMaterial(pl->rootwin, st->material) != OK ||
+	     survRDrawVertices(pl->rootwin, st->buffer, st->vertex_count) != OK ) {
+		stopWithError ( "Failed to draw the grid" );
+	}
 }
 
 static void onTerminate ( Payload* pl ) {
 	State* st = pl->ptr;
-	storeDestroy ( st->entstore );
-}
-
-static void onUpdate ( Payload* pl ) {
-	if ( survWindowShouldClose ( pl->rootwin ) ) {
-		survStopPlay ( );
-		return;
+	st->ready = false;
+	if ( st->material ) {
+		survRWindowResetCurrentMaterial ( pl->rootwin );
+		survRDestroyMaterial ( st->material );
+		st->material = NULL;
+	}
+	if ( st->buffer ) survRBufferDestroy ( &st->buffer );
+	if ( !REF_IS_NULL(st->store) ) {
+		storeDestroy ( st->store );
+		st->store = NULL_REF;
 	}
 }
-Scene Game = {
+
+const Scene Game = {
 	.payload = &state,
 	.init = onInit,
 	.render = onRender,
-	.update = onUpdate,
 	.terminate = onTerminate
 };

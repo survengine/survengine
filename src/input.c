@@ -17,6 +17,6 @@ int survUploadHandlers ( const EventHandler* array, usize count ) {
 /* INTERNAL */
 
 handler getEventHandler(enum InputEventType type) {
-	if (handlers == NULL || handler_count == 0 || type > handler_count) return NULL;
+	if (handlers == NULL || handler_count == 0 || (usize)type >= handler_count) return NULL;
 	return handlers[type].fn;
 }
