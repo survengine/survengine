@@ -37,6 +37,9 @@ const char* survGetApplicationName(void);
 void survSetApplicationVersion(unsigned int major, unsigned int minor, unsigned int patch);
 unsigned int survGetApplicationVersion(void);
 
+char* survPathAbsolute(const char* path);
+int survLog(const char* fmt, ...);
+
 #ifdef ENGINE_FRAMEWORK
 void survLoadScene ( const Scene* );
 void survSetExitCode ( int code );
@@ -50,6 +53,8 @@ int survRenderInit( void );
 
 void survDestroyWindower( void );
 void survRenderDestroy( void );
+
+
 #endif /* ENGINE_FRAMEWORK */
 
 #ifdef __cplusplus

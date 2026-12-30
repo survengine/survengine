@@ -67,7 +67,10 @@ if (UNIX)
 endif()
 
 if (SURV_ENGINE_FRAMEWORK)
+    message("Engine compiled in framework mode")
     target_compile_definitions(survcore PUBLIC ENGINE_FRAMEWORK)
+else()
+    message("Engine compiled in library mode")
 endif()
 add_library(${PROJECT_NAME} ALIAS survcore)
 
