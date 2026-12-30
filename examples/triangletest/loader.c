@@ -56,7 +56,7 @@ static File TRIANGLE_VERTEX;
 static File TRIANGLE_FRAGMENT;
 
 static void stopWithError(void) {
-    SDL_Log("Triangle example failed to initialize or draw");
+    survLog("Triangle example failed to initialize or draw");
     survSetExitCode(FAIL);
     survStopPlay();
 }
