@@ -86,6 +86,7 @@ int survGSrcMalloc(Window* window, usize size, StorageAllocation** pstorage) {
 }
 
 int survGImageMalloc(Window* window, SurvTexture* texture) {
+    (void)window;
     VkImageCreateInfo image_info = {
         .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,
         .imageType = VK_IMAGE_TYPE_2D,

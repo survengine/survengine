@@ -1,6 +1,3 @@
-enable_language(CXX)
-
-
 include(FetchContent)
 FetchContent_Declare(
     VulkanMemoryAllocator
@@ -12,4 +9,4 @@ FetchContent_MakeAvailable(VulkanMemoryAllocator)
 
 add_library(survvma STATIC vma.cpp)
 target_link_libraries(survvma PUBLIC GPUOpen::VulkanMemoryAllocator)
-target_link_libraries(survvma PRIVATE survheaders stdc++)
+target_link_libraries(survvma PRIVATE survheaders Vulkan::Vulkan)

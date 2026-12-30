@@ -70,10 +70,17 @@ int survRDestroyWindow(Window* window) {
     detachVulkan(window);
     SDL_DestroyWindow(window->source_win);
     free(window);
+    --window_count;
     return OK;
 }
+int survRWindowWaitForDraws(Window* window) {
+    if (!window || !window->in_flight) return FAIL;
+    return vkWaitForFences(getRenderEngine()->device, CMD_BUFFERS,
+                           window->in_flight, VK_TRUE, UINT64_MAX) == VK_SUCCESS ? OK : FAIL;
+}
+
 int survRWindowResetCurrentMaterial(Window* window) {
-    survRSetCurrentMaterial(window, NULL);
+    return survRSetCurrentMaterial(window, NULL);
 }
 /* INTERNAL */
 

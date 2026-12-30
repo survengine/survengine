@@ -36,6 +36,10 @@ extern "C" {
 int survRSpawnWindow(Window** pwindow, const char* name, unsigned int width, unsigned int height, unsigned int x, unsigned int y);
 int survRDestroyWindow(Window* window);
 
+/* Wait for this window's outstanding draws before rewriting a shared buffer.
+ * Returns OK on completion or FAIL for an invalid window or failed wait. */
+int survRWindowWaitForDraws(Window* window);
+
 int survRWindowResetCurrentMaterial(Window* window);
 
 #ifdef __cplusplus

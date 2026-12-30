@@ -71,7 +71,7 @@ static VkPipelineRenderingCreateInfo makePipelineRenderingInfo(const VkFormat* f
     };
 }
 
-static const VkGraphicsPipelineCreateInfo makeGraphicsPipelineInfo(
+static VkGraphicsPipelineCreateInfo makeGraphicsPipelineInfo(
     const void* next,
     const VkPipelineShaderStageCreateInfo* stages, usize count,
     const VkPipelineVertexInputStateCreateInfo* vertex_input_state,
@@ -94,7 +94,7 @@ static const VkGraphicsPipelineCreateInfo makeGraphicsPipelineInfo(
         .basePipelineIndex = -1
     };
 }
-static const VkPipelineVertexInputStateCreateInfo createPipelineVertexInputStateInfo(
+static VkPipelineVertexInputStateCreateInfo createPipelineVertexInputStateInfo(
     VkVertexInputBindingDescription* bindings,
     usize binding_count,
     VkVertexInputAttributeDescription* attributes,
@@ -109,18 +109,18 @@ static const VkPipelineVertexInputStateCreateInfo createPipelineVertexInputState
     };
 }
 
-static const VkShaderStageFlagBits convertStage(enum SurvShaderStageBits stage) {
+static VkShaderStageFlagBits convertStage(enum SurvShaderStageBits stage) {
     return (VkShaderStageFlagBits) stage;
 }
-static const VkDescriptorType convertType(enum SurvDescriptorType type) {
+static VkDescriptorType convertType(enum SurvDescriptorType type) {
     switch (type)
     {
-    case SURV_DESCRIPTOR_SAMPLER: return VK_DESCRIPTOR_TYPE_SAMPLER;
+    case SURV_DESCRIPTOR_SAMPLER: return VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
     case SURV_DESCRIPTOR_UNIFORM_BUFFER: return VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
     default: return VK_DESCRIPTOR_TYPE_MAX_ENUM;
     }
 }
-static const VkFormat convertVertexFormat(enum SurvVertexFormat format) {
+static VkFormat convertVertexFormat(enum SurvVertexFormat format) {
     switch ( format ) {
     case SURV_VERTEX_FLOAT: return VK_FORMAT_R32_SFLOAT;
     case SURV_VERTEX_VEC2: return VK_FORMAT_R32G32_SFLOAT;
@@ -271,7 +271,6 @@ static int createPipeline(
     VkGraphicsPipelineCreateInfo info = makeGraphicsPipelineInfo(&rinfo, stages, module_count, &pvisci, material->pipeline_layout);
 
 
-    VkPipeline pipeline = VK_NULL_HANDLE;
     VkResult res = vkCreateGraphicsPipelines(
         getRenderEngine()->device,
         VK_NULL_HANDLE,
@@ -337,6 +336,7 @@ fail:
 int survRSetupMaterialShader(Window* window, SurvMaterial* material, usize count, ...) {
     if (window == NULL || material == NULL || count == 0) return FAIL;
     Shader* shaderdata = calloc(count, sizeof(Shader));
+    if (!shaderdata) return FAIL;
     
     va_list args;
     va_start(args, count);
@@ -348,7 +348,9 @@ int survRSetupMaterialShader(Window* window, SurvMaterial* material, usize count
         shaderdata[i].stage = shader.stage;
     }
     va_end(args);
-    return survRSetupMaterialShaderv(window, material, count, shaderdata);
+    int rc = survRSetupMaterialShaderv(window, material, count, shaderdata);
+    free(shaderdata);
+    return rc;
 }
 int survRSetupMaterialBindingv(
     Window* window,
@@ -363,7 +365,7 @@ int survRSetupMaterialBindingv(
     VkDescriptorSetLayoutBinding* binds = calloc(count, sizeof(VkDescriptorSetLayoutBinding));
     if (!binds) return FAIL;
     
-    for (int i = 0; i < count; i++) {
+    for (usize i = 0; i < count; i++) {
         binds[i].binding = bindings[i].binding;
         binds[i].descriptorType = convertType(bindings[i].type);
         binds[i].descriptorCount = 1;
@@ -387,7 +389,6 @@ int survRSetupMaterialBindingv(
         rc = FAIL;
         goto fail;
     }
-    free(binds);
     VkDescriptorSetAllocateInfo ds_allocate_info = {
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
         .pNext = NULL,
@@ -401,12 +402,14 @@ int survRSetupMaterialBindingv(
         &material->set
     ) != VK_SUCCESS) { rc = FAIL; goto fail;}
 fail:
+    free(binds);
     if (rc == FAIL) {
         if (material->set_layout != VK_NULL_HANDLE) vkDestroyDescriptorSetLayout(
             getRenderEngine()->device,
             material->set_layout,
             NULL
         );
+        material->set_layout = VK_NULL_HANDLE;
     }
     return rc;
 }
@@ -418,6 +421,7 @@ int survRSetupMaterialBinding(
 ) {
     if (material == NULL || count == 0) return FAIL;
     SurvMaterialBinding* bindings = calloc(count, sizeof(SurvMaterialBinding));
+    if (!bindings) return FAIL;
     
     va_list args;
     va_start(args, count);
@@ -428,7 +432,9 @@ int survRSetupMaterialBinding(
         bindings[i].stage = binding.stage;
     }
     va_end(args);
-    return survRSetupMaterialBindingv(window, material, count, bindings);
+    int rc = survRSetupMaterialBindingv(window, material, count, bindings);
+    free(bindings);
+    return rc;
 }
 
 int survRSetCurrentMaterial(Window* window, SurvMaterial* material) {
