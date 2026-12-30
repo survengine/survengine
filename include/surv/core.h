@@ -54,7 +54,6 @@ int survRenderInit( void );
 void survDestroyWindower( void );
 void survRenderDestroy( void );
 
-
 #endif /* ENGINE_FRAMEWORK */
 
 #ifdef __cplusplus

@@ -38,8 +38,40 @@ unsigned int survGetApplicationVersion( void ) {
 #else
 #define CORE_LIFECYCLE
 #endif
-
-CORE_LIFECYCLE int survInitWindower(void) {
+/*!
+    \retval NULL, when no base path available
+    \retval Base path to runtime, when no `path` provided
+    \retval 'Base/`path`; when `path` provided
+*/
+char* survPathAbsolute(const char* path) {
+    const char* base = SDL_GetBasePath();
+    if (path == NULL) return base;
+    if (base == NULL) return NULL;
+    char* newpath = NULL;
+    if (SDL_asprintf(&newpath, "%s%s", base, path) < 0) return NULL;
+    return newpath;
+}
+int survLog(const char* fmt, ...) {
+    va_list args;
+    va_list argscopy;
+    va_start(args, fmt);
+    va_copy(argscopy, args);
+    long length = vsnprintf(NULL, 0, fmt, argscopy);
+    if (length == 0) {
+        return 0;
+    }
+    va_end(argscopy);
+    char* buffer = calloc(length + 1, sizeof(char));
+    if (buffer == NULL) {
+        return -1;
+    }
+    vsnprintf(buffer, length + 1, fmt, args);
+    va_end(args);
+    SDL_Log(buffer);
+    free(buffer);
+    return length;
+}
+CORE_LIFECYCLE int survInitWindower() {
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         fprintf( stderr, "Failed to init SDL\n");
         return FAIL;
