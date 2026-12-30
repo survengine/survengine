@@ -142,22 +142,24 @@ static void applyScene ( void ) {
     if ( state.nextScene->init ) state.nextScene->init ( &state.payload );
 }
 
-int main(void) {
+int main ( int argc, const char* argv[] ) {
     if (survInitWindower() != OK) return FAIL;
     int render_ready = 0;
-    state.status = preinit();
-    if (state.status != OK) goto shutdown;
-
-    stbi_set_flip_vertically_on_load(true);
-    if (survRenderInit() != OK) {
-        state.status = FAIL;
-        goto shutdown;
-    }
+    state.status = preinit ( );
+    if (survRenderInit() != OK) goto shutdown;
     render_ready = 1;
-    if (survRSpawnWindow(&state.payload.rootwin, state.title,
-                         DEFAULT_WIDTH, DEFAULT_HEIGHT, 0, 0) != OK) {
+  
+    stbi_set_flip_vertically_on_load(true);
+    if ( survRSpawnWindow (
+        &state.payload.rootwin, state.title,
+        DEFAULT_WIDTH, DEFAULT_HEIGHT, 0, 0
+    ) != OK ) {
+		    printf("Failed to create window\n");
         state.status = FAIL;
         goto shutdown;
+	  }
+    if (state.status != 0) {
+        state.playing = 0;
     }
 
     u64 last_time = SDL_GetPerformanceCounter ( );

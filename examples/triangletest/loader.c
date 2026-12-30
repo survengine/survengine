@@ -1,4 +1,5 @@
 #include <stddef.h>
+#include <stdlib.h>
 
 #include "cglm/struct.h"
 
@@ -67,14 +68,13 @@ static void onInit ( Payload* payload ) {
 
 	setupParams(data);
 	
-	char* path = NULL;
-	const char* base = SDL_GetBasePath();
-	if (!base || SDL_asprintf(&path, "%stestpic.png", base) < 0) {
+	char* path = survPathAbsolute("testpic.png");
+	if (!path) {
 		stopWithError();
 		return;
 	}
 	int result = survRSpawnTexture(payload->rootwin, path, &data->triangletex);
-	SDL_free(path);
+	free(path);
 	if (result != OK) {
 		stopWithError();
 		return;
